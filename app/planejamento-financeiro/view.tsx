@@ -2,10 +2,10 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { buscarPlanejamento, resumirPlanejamento } from "./actions";
+import { buscarPlanejamento, pagarCategoria, resumirPlanejamento } from "./actions";
 import { getToday } from "./helpers";
 import { isValidMonth, monthLabel, shiftMonth } from "../lancamentos/month";
-import type { ConfigResult, ResumoResult } from "./types";
+import type { ConfigResult, ResumoResult, TotalPorCategoria } from "./types";
 import styles from "./planning.module.css";
 import monthly from "../lancamentos/monthly-summary.module.css";
 import LancamentoDialog, { type LancamentoDialogHandle } from "../lancamentos/entry-dialog";
@@ -31,6 +31,7 @@ export default function PlanejamentoView({ initialConfig, initialResumo, initial
   const cycleRequest = useRef(0);
   const [notice, setNotice] = useState("");
   const [paymentError, setPaymentError] = useState("");
+  const [paymentCategory, setPaymentCategory] = useState<(TotalPorCategoria & { mesFechamento: string }) | null>(null);
   const [paymentItem, setPaymentItem] = useState<Lancamento | null>(null);
   const [paymentDate, setPaymentDate] = useState("");
   const [paymentMaxDate, setPaymentMaxDate] = useState(today);
@@ -99,20 +100,29 @@ export default function PlanejamentoView({ initialConfig, initialResumo, initial
   function openPayment(item: Lancamento) {
     if (cycleBusy || item.pago) return;
     setPaymentMaxDate(getToday());
-    setPaymentItem(item); setPaymentDate(""); setPaymentError(""); setNotice("");
+    setPaymentCategory(null); setPaymentItem(item); setPaymentDate(""); setPaymentError(""); setNotice("");
+    paymentDialog.current?.showModal();
+  }
+
+  function openCategoryPayment(item: TotalPorCategoria) {
+    if (cycleBusy) return;
+    setPaymentItem(null); setPaymentCategory({ ...item, mesFechamento: month });
+    setPaymentMaxDate(getToday()); setPaymentDate(""); setPaymentError(""); setNotice("");
     paymentDialog.current?.showModal();
   }
 
   async function pay(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || !paymentItem) return;
+    if (busy || (!paymentItem && !paymentCategory)) return;
     setBusy(true); setPaymentError(""); setNotice("");
     try {
-      const response = await pagarLancamento(paymentItem.id, paymentDate || undefined);
+      const response = paymentCategory
+        ? await pagarCategoria({ mesFechamento: paymentCategory.mesFechamento, categoriaId: paymentCategory.categoriaId, tipoLancamento: paymentCategory.tipoLancamento, data: paymentDate || undefined })
+        : await pagarLancamento(paymentItem!.id, paymentDate || undefined);
       if (response.error) { setPaymentError(response.error); return; }
       paymentDialog.current?.close();
-      const operation = paymentItem.tipoLancamento === "RECEITA" ? "Recebimento" : "Pagamento";
-      setNotice(`${operation} registrado ${paymentDate ? `em ${date(paymentDate)}` : "com a data de hoje"}.`);
+      const operation = (paymentCategory ?? paymentItem)!.tipoLancamento === "RECEITA" ? "Recebimento" : "Pagamento";
+      setNotice(`${paymentCategory ? `${operation} dos lançamentos pendentes da categoria registrado` : `${operation} registrado`} ${paymentDate ? `em ${date(paymentDate)}` : "com a data de hoje"}.`);
       try { setResult(await resumirPlanejamento(month)); }
       catch { setResult({ error: "Registro salvo, mas não foi possível atualizar o ciclo. Tente novamente." }); }
     } catch { setPaymentError("Não foi possível concluir a atualização. Confira a situação do lançamento antes de tentar novamente."); }
@@ -159,8 +169,8 @@ export default function PlanejamentoView({ initialConfig, initialResumo, initial
         <div className={styles.cycleResult}><strong>Resultado do ciclo: {money.format(summary.resultadoCiclo)}</strong><p>Receitas menos despesas. As projeções incluem lançamentos pagos e pendentes e não representam saldo bancário confirmado.</p></div>
         <section className={`entries-table-card ${styles.categoryTotals}`} aria-labelledby="category-totals-title" aria-busy={cycleBusy}>
           <div className={styles.categoryHeading}><h2 id="category-totals-title">Totais por categoria</h2><p>Receitas e despesas dos lançamentos deste ciclo, pagos e pendentes.</p></div>
-          <div className="entries-table-scroll"><table><thead><tr><th scope="col">Categoria</th><th scope="col">Tipo</th><th scope="col">Total</th></tr></thead><tbody>
-            {summary.totaisPorCategoria.length === 0 ? <tr><td className="empty-entries" colSpan={3}>Nenhum lançamento por categoria neste ciclo.</td></tr> : summary.totaisPorCategoria.map(item => <tr key={`${item.categoriaId ?? "sem-categoria"}-${item.tipoLancamento}`}><td className="entry-description">{item.categoriaNome}</td><td><span className={`entry-type ${item.tipoLancamento.toLowerCase()}`}>{item.tipoLancamento === "RECEITA" ? "Receita" : "Despesa"}</span></td><td className="entry-money">{money.format(item.total)}</td></tr>)}
+          <div className="entries-table-scroll"><table><thead><tr><th scope="col">Categoria</th><th scope="col">Tipo</th><th scope="col">Total</th><th scope="col">Ações</th></tr></thead><tbody>
+            {summary.totaisPorCategoria.length === 0 ? <tr><td className="empty-entries" colSpan={4}>Nenhum lançamento por categoria neste ciclo.</td></tr> : summary.totaisPorCategoria.map(item => <tr key={`${item.categoriaId ?? "sem-categoria"}-${item.tipoLancamento}`}><td className="entry-description">{item.categoriaNome}</td><td><span className={`entry-type ${item.tipoLancamento.toLowerCase()}`}>{item.tipoLancamento === "RECEITA" ? "Receita" : "Despesa"}</span></td><td className="entry-money">{money.format(item.total)}</td><td><button type="button" className={styles.payButton} disabled={cycleBusy || !summary.lancamentos.some(entry => !entry.pago && entry.categoriaId === item.categoriaId && entry.tipoLancamento === item.tipoLancamento)} onClick={() => openCategoryPayment(item)} aria-label={`${item.tipoLancamento === "RECEITA" ? "Receber" : "Pagar"} pendentes de ${item.categoriaNome}`}>{item.tipoLancamento === "RECEITA" ? "Receber" : "Pagar"}</button></td></tr>)}
           </tbody></table></div>
         </section>
         <section className="entries-table-card" aria-label="Lançamentos do ciclo" aria-busy={cycleBusy}>
@@ -190,8 +200,8 @@ export default function PlanejamentoView({ initialConfig, initialResumo, initial
     </dialog>
     <dialog ref={paymentDialog} className="entry-dialog" aria-labelledby="payment-title" onCancel={event => { if (busy) event.preventDefault(); }}>
       <form onSubmit={pay}>
-        <h2 id="payment-title">{paymentItem?.tipoLancamento === "RECEITA" ? "Registrar recebimento" : "Registrar pagamento"}</h2>
-        <p className={styles.paymentDescription}>{paymentItem?.descricao} · {money.format(paymentItem?.valor ?? 0)}</p>
+        <h2 id="payment-title">{(paymentCategory ?? paymentItem)?.tipoLancamento === "RECEITA" ? "Registrar recebimento" : "Registrar pagamento"}</h2>
+        <p className={styles.paymentDescription}>{paymentCategory ? `${paymentCategory.categoriaNome} · ${monthLabel(paymentCategory.mesFechamento)}. Serão atualizados todos os lançamentos pendentes desta categoria e deste tipo no ciclo selecionado. Lançamentos já pagos serão mantidos.` : `${paymentItem?.descricao} · ${money.format(paymentItem?.valor ?? 0)}`}</p>
         <fieldset className="entry-form-fields" disabled={busy}>
           <div className="field"><label htmlFor="payment-date">Data de pagamento <span className="field-optional">(opcional)</span></label><input id="payment-date" name="data" type="date" min="0001-01-01" max={paymentMaxDate} value={paymentDate} onChange={event => setPaymentDate(event.target.value)} aria-describedby="payment-date-help" /><p id="payment-date-help" className="field-hint">Informe hoje ou uma data passada. Se não informar a data, será utilizada a data de hoje.</p></div>
         </fieldset>
