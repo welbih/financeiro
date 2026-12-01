@@ -5,3 +5,9 @@
 .content a { flex-shrink: 0; color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .expired { color: #912018; background: #fff0ed; border-color: #f0b8ad; }
 @media (max-width: 700px) { .content { padding: 14px 16px; align-items: flex-start; flex-direction: column; gap: 8px; } }
+
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+.actions button { min-height: 44px; border: 1px solid currentColor; border-radius: 7px; padding: 8px 14px; color: inherit; background: transparent; font: inherit; font-weight: 600; cursor: pointer; }
+.actions button:disabled { opacity: .6; cursor: wait; }
+.error { max-width: 1464px; margin: 0 auto; padding: 0 32px 14px; font-size: 14px; }
+@media (max-width: 700px) { .error { padding-inline: 16px; } }

@@ -25,5 +25,6 @@ export async function logout() {
     }
   }
   cookieStore.delete("financeiro_access_token");
+  cookieStore.delete("financeiro_refresh_token");
   redirect("/", RedirectType.replace);
 }

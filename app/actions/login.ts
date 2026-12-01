@@ -85,5 +85,9 @@ export async function login(_state: { error: string }, formData: FormData) {
     path: "/",
     maxAge: expiresIn,
   });
+  const store = await cookies();
+  if (typeof data.refresh_token === "string" && data.refresh_token) {
+    store.set("financeiro_refresh_token", data.refresh_token, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/" });
+  } else store.delete("financeiro_refresh_token");
   redirect("/planejamento-financeiro");
 }
