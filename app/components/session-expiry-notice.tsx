@@ -1,10 +1,26 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { renewSession } from "../actions/renew-session";
 import styles from "./session-expiry-notice.module.css";
 
-export default function SessionExpiryNotice({ expiresAt }: { expiresAt: number | null }) {
+export default function SessionExpiryNotice({ expiresAt: initialExpiresAt }: { expiresAt: number | null }) {
+  const [renewed, setRenewed] = useState<{ source: number | null; expiresAt: number } | null>(null);
+  const expiresAt = renewed?.source === initialExpiresAt ? renewed.expiresAt : initialExpiresAt;
+  const [busy, setBusy] = useState(false);
+  const pending = useRef(false);
+  const [error, setError] = useState("");
+  async function renew() {
+    if (pending.current) return;
+    pending.current = true; setBusy(true); setError("");
+    try {
+      const result = await renewSession();
+      if (result.expiresAt) setRenewed({ source: initialExpiresAt, expiresAt: result.expiresAt });
+      else setError(result.error ?? "Não foi possível renovar a sessão.");
+    } catch { setError("Não foi possível renovar a sessão. Tente novamente."); }
+    finally { pending.current = false; setBusy(false); }
+  }
   const [status, setStatus] = useState<{ expiresAt: number; seconds: number } | null>(null);
 
   useEffect(() => {
@@ -34,7 +50,8 @@ export default function SessionExpiryNotice({ expiresAt }: { expiresAt: number |
   return <aside className={`${styles.notice} ${expired ? styles.expired : ""}`} aria-label="Validade da sessão">
     <div className={styles.content}>
       <div><p role="status">{expired ? "Sua sessão expirou. Entre novamente para continuar." : "Sua sessão expira em menos de 1 minuto. Salve suas alterações."}</p>{!expired && <span className={styles.countdown} aria-hidden="true">Tempo restante: {status.seconds}s</span>}</div>
-      <Link href="/">{expired ? "Entrar novamente" : "Ir para o login"}</Link>
+      <div className={styles.actions}><button type="button" disabled={busy} onClick={renew}>{busy ? "Renovando..." : "Renovar sessão"}</button><Link href="/">{expired ? "Entrar novamente" : "Ir para o login"}</Link></div>
     </div>
+    {error && <p className={styles.error} role="alert">{error}</p>}
   </aside>;
 }
