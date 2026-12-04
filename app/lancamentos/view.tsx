@@ -14,6 +14,7 @@ function date(value: string | null) { return value ? value.split("-").reverse().
 
 export default function LancamentosView({ initial, categorias, currentMonth }: { initial: ResumoResult; categorias: CategoriaOptions; currentMonth: string }) {
   const [result, setResult] = useState(initial);
+  const [category, setCategory] = useState("");
   const [month, setMonth] = useState(currentMonth);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -30,7 +31,7 @@ export default function LancamentosView({ initial, categorias, currentMonth }: {
     let canceled = false;
     async function synchronize() {
       try {
-        const next = await resumirLancamentos(month);
+        const next = await resumirLancamentos(month, category ? Number(category) : undefined);
         if (!canceled) { setResult(next); setError(""); }
       } catch {
         if (!canceled) setError("Não foi possível atualizar os lançamentos. Tente novamente.");
@@ -38,10 +39,10 @@ export default function LancamentosView({ initial, categorias, currentMonth }: {
     }
     void synchronize();
     return () => { canceled = true; };
-  }, [initial, month, busy]);
+  }, [initial, month, busy, category]);
 
-  async function refresh(selectedMonth = month) {
-    const next = await resumirLancamentos(selectedMonth);
+  async function refresh(selectedMonth = month, selectedCategory = category) {
+    const next = await resumirLancamentos(selectedMonth, selectedCategory ? Number(selectedCategory) : undefined);
     setResult(next);
     setError("");
   }
@@ -70,6 +71,14 @@ export default function LancamentosView({ initial, categorias, currentMonth }: {
     finally { setBusy(false); }
   }
 
+  async function changeCategory(value: string) {
+    if (busy) return;
+    setBusy(true); setNotice("");
+    try { const next = await resumirLancamentos(month, value ? Number(value) : undefined); if (next.error) setError(next.error); else { setCategory(value); setResult(next); setError(""); } }
+    catch { setError("Não foi possível filtrar os lançamentos."); }
+    finally { setBusy(false); }
+  }
+
   return <div className="entries-container">
     <header className="entries-header"><div><h1>Lançamentos</h1><p className="entries-description">Acompanhe suas receitas e despesas.</p></div>
       <button className="primary-button" onClick={() => openForm(null)} disabled={busy}>+ Adicionar lançamento</button>
@@ -78,6 +87,8 @@ export default function LancamentosView({ initial, categorias, currentMonth }: {
       <div className={styles["month-switcher"]}><button className={`secondary-button ${styles["month-arrow"]}`} aria-label="Mês anterior" disabled={busy || month === "0001-01"} onClick={() => changeMonth(shiftMonth(month, -1))}>‹</button><h2 aria-live="polite">{monthLabel(month)}</h2><button className={`secondary-button ${styles["month-arrow"]}`} aria-label="Próximo mês" disabled={busy || month === "9999-12"} onClick={() => changeMonth(shiftMonth(month, 1))}>›</button></div>
       <div className={styles["month-picker"]}><input type="month" aria-label="Escolher mês e ano" min="0001-01" max="9999-12" value={month} disabled={busy} onChange={event => changeMonth(event.target.value)} /><button className="text-button" disabled={busy || month === currentMonth} onClick={() => changeMonth(currentMonth)}>Mês atual</button></div>
     </section>
+    <div className="field"><label htmlFor="entries-category-filter">Filtrar por categoria</label><select id="entries-category-filter" value={category} disabled={busy || !categorias.data} onChange={event => changeCategory(event.target.value)}><option value="">Todas as categorias</option>{categorias.data?.map(item => <option key={item.id} value={item.id}>{item.nome} · {item.tipoLancamento === "RECEITA" ? "Receita" : "Despesa"}</option>)}</select></div>
+    {categorias.error && <p role="alert">{categorias.error}</p>}
     <p className={styles["month-explanation"]}>Lançamentos por previsão de pagamento ou, quando não informada, pelo vencimento.</p>
     {(error || result.error) && <div className="entries-alert" role="alert">{error || result.error} <button className="text-button" disabled={busy} onClick={() => changeMonth(month)}>Tentar novamente</button></div>}
     {notice && <p className="entries-notice" role="status">{notice}</p>}

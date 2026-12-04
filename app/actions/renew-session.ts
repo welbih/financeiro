@@ -4,6 +4,12 @@ import { cookies } from "next/headers";
 
 export async function renewSession(): Promise<{ expiresAt?: number; error?: string }> {
   const store = await cookies();
+  const accessToken = store.get("financeiro_access_token")?.value;
+  if (!accessToken) return { error: "Sua sessão expirou. Entre novamente para continuar." };
+  try {
+    const claims = JSON.parse(Buffer.from(accessToken.split(".")[1], "base64url").toString());
+    if (typeof claims.exp !== "number" || !Number.isFinite(claims.exp) || claims.exp * 1000 <= Date.now()) return { error: "Sua sessão expirou. Entre novamente para continuar." };
+  } catch { return { error: "Sessão inválida. Entre novamente." }; }
   const refreshToken = store.get("financeiro_refresh_token")?.value;
   if (!refreshToken) return { error: "Entre novamente para habilitar a renovação da sessão." };
   const { API_URL, CLIENT_ID, CLIENT_SECRET } = process.env;
