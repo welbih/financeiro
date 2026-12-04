@@ -46,9 +46,10 @@ async function request(path: string, method = "GET", body?: LancamentoInput | { 
   return { response };
 }
 
-export async function resumirLancamentos(mes: string): Promise<ResumoResult> {
+export async function resumirLancamentos(mes: string, categoriaId?: number): Promise<ResumoResult> {
   if (typeof mes !== "string" || !isValidMonth(mes)) return { error: "Mês inválido." };
-  const result = await request(`/resumo-mensal?mes=${mes}`);
+  if (categoriaId !== undefined && (!Number.isSafeInteger(categoriaId) || categoriaId <= 0)) return { error: "Categoria inválida." };
+  const result = await request(`/resumo-mensal?mes=${mes}${categoriaId === undefined ? "" : `&categoriaId=${categoriaId}`}`);
   if (!result.response) return { error: result.error };
   try {
     const data: ResumoMensal = await result.response.json();

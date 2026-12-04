@@ -12,7 +12,7 @@ export default function SessionExpiryNotice({ expiresAt: initialExpiresAt }: { e
   const pending = useRef(false);
   const [error, setError] = useState("");
   async function renew() {
-    if (pending.current) return;
+    if (pending.current || !expiresAt || expiresAt <= Date.now()) return;
     pending.current = true; setBusy(true); setError("");
     try {
       const result = await renewSession();
@@ -50,7 +50,7 @@ export default function SessionExpiryNotice({ expiresAt: initialExpiresAt }: { e
   return <aside className={`${styles.notice} ${expired ? styles.expired : ""}`} aria-label="Validade da sessão">
     <div className={styles.content}>
       <div><p role="status">{expired ? "Sua sessão expirou. Entre novamente para continuar." : "Sua sessão expira em menos de 1 minuto. Salve suas alterações."}</p>{!expired && <span className={styles.countdown} aria-hidden="true">Tempo restante: {status.seconds}s</span>}</div>
-      <div className={styles.actions}><button type="button" disabled={busy} onClick={renew}>{busy ? "Renovando..." : "Renovar sessão"}</button><Link href="/">{expired ? "Entrar novamente" : "Ir para o login"}</Link></div>
+      <div className={styles.actions}>{!expired && <button type="button" disabled={busy} onClick={renew}>{busy ? "Renovando..." : "Renovar sessão"}</button>}<Link href="/">{expired ? "Entrar novamente" : "Ir para o login"}</Link></div>
     </div>
     {error && <p className={styles.error} role="alert">{error}</p>}
   </aside>;

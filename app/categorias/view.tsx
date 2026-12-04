@@ -4,6 +4,8 @@ import { useRef, useState, type FormEvent } from "react";
 import { excluirCategoria, listarCategorias, salvarCategoria } from "./actions";
 import type { Categoria, CategoriaResult } from "./types";
 
+function formatDate(value: string | null | undefined) { return value ? value.split("-").reverse().join("/") : "—"; }
+
 export default function CategoriasView({ initial }: { initial: CategoriaResult }) {
   const [result, setResult] = useState(initial);
   const [busy, setBusy] = useState(false);
@@ -34,7 +36,7 @@ export default function CategoriasView({ initial }: { initial: CategoriaResult }
     const form = new FormData(event.currentTarget);
     setBusy(true); setFormError(""); setNotice("");
     try {
-      const response = await salvarCategoria({ nome: String(form.get("nome") ?? ""), tipoLancamento: form.get("tipoLancamento") as "RECEITA" | "DESPESA" }, editing?.id);
+      const response = await salvarCategoria({ nome: String(form.get("nome") ?? ""), tipoLancamento: form.get("tipoLancamento") as "RECEITA" | "DESPESA", dataVencimento: String(form.get("dataVencimento") ?? "") || null, dataPrevisaoPagamento: String(form.get("dataPrevisaoPagamento") ?? "") || null }, editing?.id);
       if (response.error) { setFormError(response.error); return; }
       dialog.current?.close(); setNotice(editing ? "Categoria atualizada." : "Categoria adicionada.");
       await refresh();
@@ -66,9 +68,10 @@ export default function CategoriasView({ initial }: { initial: CategoriaResult }
     {(error || result.error) && <div className="entries-alert" role="alert">{error || result.error} <button className="text-button" disabled={busy} onClick={() => changePage(data?.page ?? 0)}>Tentar novamente</button></div>}
     {notice && <p className="entries-notice" role="status">{notice}</p>}
     {data && <section className="entries-table-card" aria-label="Lista de categorias" aria-busy={busy}>
-      <div className="entries-table-scroll"><table><thead><tr><th>Nome</th><th>Tipo</th><th>Ações</th></tr></thead><tbody>
-        {data.content.length === 0 ? <tr><td colSpan={3} className="empty-entries">Nenhuma categoria cadastrada. Adicione sua primeira categoria.</td></tr> : data.content.map(item => <tr key={item.id}>
+      <div className="entries-table-scroll"><table><thead><tr><th>Nome</th><th>Tipo</th><th>Vencimento</th><th>Previsão de pagamento</th><th>Ações</th></tr></thead><tbody>
+        {data.content.length === 0 ? <tr><td colSpan={5} className="empty-entries">Nenhuma categoria cadastrada. Adicione sua primeira categoria.</td></tr> : data.content.map(item => <tr key={item.id}>
           <td className="entry-description">{item.nome}</td><td><span className={`entry-type ${item.tipoLancamento.toLowerCase()}`}>{item.tipoLancamento === "RECEITA" ? "Receita" : "Despesa"}</span></td>
+          <td>{formatDate(item.dataVencimento)}</td><td>{formatDate(item.dataPrevisaoPagamento)}</td>
           <td><div className="entry-actions"><button className="text-button" disabled={busy} aria-label={`Editar ${item.nome}`} onClick={() => openForm(item)}>Editar</button><button className="text-button danger" disabled={busy} aria-label={`Excluir ${item.nome}`} onClick={() => { setDeleting(item); deleteDialog.current?.showModal(); }}>Excluir</button></div></td>
         </tr>)}
       </tbody></table></div>
@@ -78,6 +81,8 @@ export default function CategoriasView({ initial }: { initial: CategoriaResult }
       <form key={formVersion} onSubmit={save}><h2 id="category-form-title">{editing ? "Editar categoria" : "Adicionar categoria"}</h2><fieldset className="entry-form-fields" disabled={busy}>
         <div className="field"><label htmlFor="category-name">Nome <span className="field-required" aria-hidden="true">*</span></label><input id="category-name" name="nome" maxLength={100} defaultValue={editing?.nome ?? ""} required /></div>
         <div className="field"><label htmlFor="category-type">Tipo <span className="field-required" aria-hidden="true">*</span></label><select id="category-type" name="tipoLancamento" required defaultValue={editing?.tipoLancamento ?? "DESPESA"}><option value="DESPESA">Despesa</option><option value="RECEITA">Receita</option></select></div>
+        <div className="field"><label htmlFor="category-due">Vencimento <span className="field-optional">(opcional)</span></label><input id="category-due" name="dataVencimento" type="date" min="0001-01-01" max="9999-12-31" defaultValue={editing?.dataVencimento ?? ""} /></div>
+        <div className="field"><label htmlFor="category-expected">Previsão de pagamento <span className="field-optional">(opcional)</span></label><input id="category-expected" name="dataPrevisaoPagamento" type="date" min="0001-01-01" max="9999-12-31" defaultValue={editing?.dataPrevisaoPagamento ?? ""} /></div>
       </fieldset>{formError && <p className="login-error" role="alert">{formError}</p>}<div className="dialog-actions"><button type="button" className="secondary-button" disabled={busy} onClick={() => dialog.current?.close()}>Cancelar</button><button className="primary-button" disabled={busy}>{busy ? "Salvando..." : "Salvar categoria"}</button></div></form>
     </dialog>
     <dialog ref={deleteDialog} className="entry-dialog" aria-labelledby="delete-category-title" onCancel={event => { if (busy) event.preventDefault(); }}><h2 id="delete-category-title">Excluir categoria?</h2><p className="delete-description">A categoria “{deleting?.nome}” será excluída. Essa ação não pode ser desfeita.</p><div className="dialog-actions"><button className="secondary-button" disabled={busy} onClick={() => deleteDialog.current?.close()}>Cancelar</button><button className="primary-button delete-button" disabled={busy} onClick={remove}>{busy ? "Excluindo..." : "Excluir categoria"}</button></div></dialog>

@@ -1,5 +1,6 @@
 "use server";
 
+import { validDate } from "../lib/dates";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -22,7 +23,7 @@ async function request(path: string, method = "GET", body?: CategoriaInput) {
   if (response.status === 401) redirect("/");
   if (!response.ok) {
     const errors: Record<number, string> = {
-      400: "Dados inválidos. Confira o nome e o tipo da categoria.",
+      400: "Dados inválidos. Confira o nome, o tipo e as datas da categoria.",
       403: "Você não tem permissão para esta operação.",
       404: "Categoria não encontrada. Atualize a listagem.",
       409: "Já existe uma categoria com esse nome ou a categoria está em uso por lançamentos.",
@@ -71,13 +72,16 @@ export async function salvarCategoria(input: CategoriaInput, id?: number): Promi
   if (!input || typeof input.nome !== "string" || !input.nome.trim() || input.nome.trim().length > 100 || !["RECEITA", "DESPESA"].includes(input.tipoLancamento)) {
     return { error: "Informe um nome de até 100 caracteres e um tipo válido." };
   }
-  const result = await request(id === undefined ? "" : `/${id}`, id === undefined ? "POST" : "PUT", { nome: input.nome.trim(), tipoLancamento: input.tipoLancamento });
+  for (const value of [input.dataVencimento, input.dataPrevisaoPagamento]) {
+    if (value !== undefined && value !== null && !validDate(value)) return { error: "Informe datas válidas ou deixe os campos de data em branco." };
+  }
+  const result = await request(id === undefined ? "" : `/${id}`, id === undefined ? "POST" : "PUT", { nome: input.nome.trim(), tipoLancamento: input.tipoLancamento, dataVencimento: input.dataVencimento ?? null, dataPrevisaoPagamento: input.dataPrevisaoPagamento ?? null });
   if (!result.response) return { error: result.error };
   revalidatePath("/categorias"); revalidatePath("/lancamentos"); revalidatePath("/planejamento-financeiro");
   try {
     const data: Categoria = await result.response.json();
     if (!data || !Number.isSafeInteger(data.id) || data.id <= 0 || typeof data.nome !== "string" || !["DESPESA", "RECEITA"].includes(data.tipoLancamento)) throw new Error("Invalid category response");
-    return { data: { id: data.id, nome: data.nome, tipoLancamento: data.tipoLancamento } };
+    return { data: { id: data.id, nome: data.nome, tipoLancamento: data.tipoLancamento, dataVencimento: data.dataVencimento ?? null, dataPrevisaoPagamento: data.dataPrevisaoPagamento ?? null } };
   } catch { return { error: "A categoria foi salva, mas não foi possível ler seus dados. Atualize a página antes de tentar novamente." }; }
 }
 
