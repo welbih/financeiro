@@ -4,6 +4,7 @@ import { forwardRef, useImperativeHandle, useRef, useState, type FormEvent } fro
 import { salvarLancamento } from "./actions";
 import type { Lancamento, LancamentoInput } from "./types";
 import type { Categoria, CategoriaOptions } from "../categorias/types";
+import { nextCategoryDate } from "./category-date";
 import { getToday } from "../lib/dates";
 import { salvarCategoria } from "../categorias/actions";
 import styles from "./entry-dialog.module.css";
@@ -26,6 +27,8 @@ const LancamentoDialog = forwardRef<LancamentoDialogHandle, Props>(function Lanc
   const [paid, setPaid] = useState(false);
   const [amount, setAmount] = useState("");
   const [type, setType] = useState<"DESPESA" | "RECEITA">("DESPESA");
+  const [dueDate, setDueDate] = useState("");
+  const [expectedDate, setExpectedDate] = useState("");
   const [categoryId, setCategoryId] = useState("");
   const [recurrences, setRecurrences] = useState(0);
   const [formError, setFormError] = useState("");
@@ -41,6 +44,7 @@ const LancamentoDialog = forwardRef<LancamentoDialogHandle, Props>(function Lanc
   const categoryOptions = [...new Map([...createdCategories, ...(categorias.data ?? [])].map(item => [item.id, item])).values()].filter(item => item.tipoLancamento === type);
 
   useImperativeHandle(ref, () => ({ open(item = null) {
+    setDueDate(item?.dataVencimento ?? ""); setExpectedDate(item?.dataPrevisaoPagamento ?? "");
     setPaymentMaxDate(getToday());
     setType(item?.tipoLancamento ?? "DESPESA");
     setCategoryId(item?.categoriaId ? String(item.categoriaId) : "");
@@ -50,6 +54,16 @@ const LancamentoDialog = forwardRef<LancamentoDialogHandle, Props>(function Lanc
     setAddingCategory(false); setCategoryName(""); setCategoryError("");
     setFormVersion(value => value + 1); dialog.current?.showModal();
   } }));
+
+  function selectCategory(value: string) {
+    setCategoryId(value);
+    const category = categoryOptions.find(item => String(item.id) === value);
+    if (category) {
+      const today = getToday();
+      if (category.diaVencimento != null) setDueDate(nextCategoryDate(category.diaVencimento, today));
+      if (category.diaPrevisaoPagamento != null) setExpectedDate(nextCategoryDate(category.diaPrevisaoPagamento, today));
+    }
+  }
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -98,7 +112,7 @@ const LancamentoDialog = forwardRef<LancamentoDialogHandle, Props>(function Lanc
         <fieldset disabled={busy || categoryBusy} className="entry-form-fields">
           <div className="field"><label htmlFor="description">Descrição <span className="field-required" aria-hidden="true">*</span></label><input id="description" name="descricao" maxLength={500} defaultValue={editing?.descricao ?? ""} required /></div>
           <div className="entry-form-row"><div className="field"><label htmlFor="type">Tipo <span className="field-required" aria-hidden="true">*</span></label><select id="type" name="tipoLancamento" required value={type} onChange={event => { setType(event.target.value as "DESPESA" | "RECEITA"); setCategoryId(""); setAddingCategory(false); setCategoryError(""); setCategoryName(""); }}><option value="DESPESA">Despesa</option><option value="RECEITA">Receita</option></select></div><div className="field"><label htmlFor="amount">Valor (R$) <span className="field-required" aria-hidden="true">*</span></label><input id="amount" name="valor" type="text" inputMode="numeric" placeholder="0,00" value={amount} onChange={event => setAmount(maskAmount(event.target.value))} required /></div></div>
-          <div className="field"><div className={styles.categoryHeading}><label htmlFor="entry-category">Categoria <span className="field-optional">(opcional)</span></label><button type="button" className="text-button" onClick={() => { setAddingCategory(value => !value); setCategoryError(""); }} aria-expanded={addingCategory} aria-controls="new-entry-category">+ Nova categoria</button></div><select id="entry-category" name="categoriaId" value={categoryId} onChange={event => setCategoryId(event.target.value)}><option value="">Sem categoria</option>{categoryId && !categoryOptions.some(item => String(item.id) === categoryId) && <option value={categoryId}>Categoria #{categoryId} (atual)</option>}{categoryOptions.map(item => <option key={item.id} value={item.id}>{item.nome}</option>)}</select>
+          <div className="field"><div className={styles.categoryHeading}><label htmlFor="entry-category">Categoria <span className="field-optional">(opcional)</span></label><button type="button" className="text-button" onClick={() => { setAddingCategory(value => !value); setCategoryError(""); }} aria-expanded={addingCategory} aria-controls="new-entry-category">+ Nova categoria</button></div><select id="entry-category" name="categoriaId" value={categoryId} onChange={event => selectCategory(event.target.value)}><option value="">Sem categoria</option>{categoryId && !categoryOptions.some(item => String(item.id) === categoryId) && <option value={categoryId}>Categoria #{categoryId} (atual)</option>}{categoryOptions.map(item => <option key={item.id} value={item.id}>{item.nome}</option>)}</select>
             {categorias.error ? <p className="field-hint" role="status">{categorias.error} Você pode criar uma nova categoria aqui, salvar sem categoria ou manter a categoria atual.</p> : categoryOptions.length === 0 && <p className="field-hint">Nenhuma categoria de {type === "DESPESA" ? "despesa" : "receita"} cadastrada. Use “Nova categoria” para cadastrar aqui ou salve sem categoria.</p>}
           </div>
           {addingCategory && <div id="new-entry-category" className={styles.categoryEditor} role="group" aria-labelledby="new-category-label">
@@ -107,7 +121,7 @@ const LancamentoDialog = forwardRef<LancamentoDialogHandle, Props>(function Lanc
             {categoryError && <p className="login-error" role="alert">{categoryError}</p>}
             <div className={styles.categoryActions}><button type="button" className="secondary-button" onClick={() => { setAddingCategory(false); setCategoryError(""); }}>Cancelar</button><button type="button" className="primary-button" onClick={createCategory}>{categoryBusy ? "Adicionando..." : "Adicionar categoria"}</button></div>
           </div>}
-          <div className="entry-form-row"><div className="field"><label htmlFor="due">Vencimento <span className="field-required" aria-hidden="true">*</span></label><input id="due" name="dataVencimento" type="date" defaultValue={editing?.dataVencimento ?? ""} required /></div><div className="field"><label htmlFor="expected">Previsão de pagamento <span className="field-optional">(opcional)</span></label><input id="expected" name="dataPrevisaoPagamento" type="date" defaultValue={editing?.dataPrevisaoPagamento ?? ""} /></div></div>
+          <div className="entry-form-row"><div className="field"><label htmlFor="due">Vencimento <span className="field-required" aria-hidden="true">*</span></label><input id="due" name="dataVencimento" type="date" value={dueDate} onChange={event => setDueDate(event.target.value)} required /></div><div className="field"><label htmlFor="expected">Previsão de pagamento <span className="field-optional">(opcional)</span></label><input id="expected" name="dataPrevisaoPagamento" type="date" value={expectedDate} onChange={event => setExpectedDate(event.target.value)} /></div></div>
           <label className="entry-checkbox"><input type="checkbox" checked={paid} onChange={event => setPaid(event.target.checked)} /> Lançamento pago</label>
           {paid && <div className="field"><label htmlFor="payment">Data de pagamento <span className="field-required" aria-hidden="true">*</span></label><input id="payment" name="dataPagamento" type="date" min="0001-01-01" max={paymentMaxDate} defaultValue={editing?.dataPagamento ?? ""} aria-describedby="entry-payment-help" required /><p id="entry-payment-help" className="field-hint">Informe hoje ou uma data passada.</p></div>}
           {!editing && <div className="field">
